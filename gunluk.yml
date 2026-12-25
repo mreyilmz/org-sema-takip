@@ -1,0 +1,31 @@
+name: Banka şemalarını oku
+
+on:
+  schedule:
+    - cron: "23 4 * * *"      # her gün 07:23 (Türkiye saati), hafta sonu dahil
+  workflow_dispatch:          # Actions sekmesinden elle de çalıştırılabilir
+
+permissions:
+  contents: write
+
+concurrency: gunluk
+
+jobs:
+  oku:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node oku.mjs
+      - name: Sonucu kaydet
+        if: always()
+        run: |
+          git config user.name "org-sema-takip"
+          git config user.email "actions@users.noreply.github.com"
+          git add bankalar.json
+          git diff --cached --quiet || git commit -m "Günlük kontrol $(TZ=Europe/Istanbul date +%F)"
+          git push
+          curl -s "https://purge.jsdelivr.net/gh/${GITHUB_REPOSITORY}@${GITHUB_REF_NAME}/bankalar.json" > /dev/null || true
