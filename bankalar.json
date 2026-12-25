@@ -1,8 +1,8 @@
 {
- "sonCalisma": "2026-12-25",
+ "sonCalisma": "2026-12-26",
  "bankalar": {
   "ziraat": {
-   "sonKontrol": "2026-12-25",
+   "sonKontrol": "2026-12-26",
    "surum": [
     {
      "tarih": "2026-12-25",
@@ -11,7 +11,7 @@
    ]
   },
   "halkbank": {
-   "sonKontrol": "2026-12-25",
+   "sonKontrol": "2026-12-26",
    "surum": [
     {
      "tarih": "2026-12-25",
@@ -31,7 +31,7 @@
    ]
   },
   "isbank": {
-   "sonKontrol": "2026-12-25",
+   "sonKontrol": "2026-12-26",
    "surum": [
     {
      "tarih": "2026-12-25",
