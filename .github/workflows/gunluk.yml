@@ -42,7 +42,13 @@ jobs:
         env:
           BILDIRIM: ${{ runner.temp }}
           GH_TOKEN: ${{ github.token }}
+          POSTA_HESABI: ${{ secrets.POSTA_HESABI }}
+          POSTA_SIFRESI: ${{ secrets.POSTA_SIFRESI }}
+          POSTA_KIME: ${{ secrets.POSTA_KIME }}
+          POSTA_BILGI: ${{ secrets.POSTA_BILGI }}
         run: |
           if [ -f "$BILDIRIM/metin.md" ]; then
+            # Posta ayarları varsa doğrudan gönder; yoksa ya da gönderilemezse GitHub bildirimi (Issue) kullanılır
+            if [ -n "$POSTA_SIFRESI" ] && node oku.mjs --posta; then exit 0; fi
             gh issue create --repo "$GITHUB_REPOSITORY" --title "$(cat "$BILDIRIM/baslik.txt")" --body-file "$BILDIRIM/metin.md"
           fi
