@@ -4,7 +4,7 @@
 //   node oku.mjs --klasor ornek  siteler yerine ornek/ziraat.html, halkbank.html, isbank.html okunur (deneme)
 import { readFile, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
-import { execFile } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { promisify } from "node:util";
 
 export const SITELER = {
@@ -14,6 +14,18 @@ export const SITELER = {
   // Bu iki banka yalnızca genel müdür yardımcılığı düzeyini yayımlıyor (alan + kişi)
   garanti:  { ad: "Garanti BBVA", url: "https://www.garantibbva.com.tr/organizasyon-yapisi/genel-mudurluk-organizasyonumuz", oku: garanti, enaz: 5 },
   yapikredi:{ ad: "Yapı Kredi", url: "https://www.yapikrediinvestorrelations.com/tr/yapi-kredi-hakkinda/akordiyon-liste/ust-yonetim/268/0/0", oku: yapikredi, enaz: 7 }
+};
+
+// 🧪 Yönetim kurulu ve üst yönetim sayfaları: önce GitHub'dan okunup okunmadıkları denenir. Sayfanın yazısı
+//    bankalar.json içindeki "deneme" bölümüne bir kez kaydedilir; uygulama bu bölümü kullanmaz.
+export const DENEME = {
+  ziraat_yk:     "https://www.ziraatbank.com.tr/tr/bankamiz/hakkimizda/bankamiz-yonetim-kurulu",
+  ziraat_ust:    "https://www.ziraatbank.com.tr/tr/bankamiz/hakkimizda/ust-yonetim",
+  halkbank_yk:   "https://www.halkbank.com.tr/tr/bankamiz/bizi-taniyin/yonetim-kurulu",
+  halkbank_ust:  "https://www.halkbank.com.tr/tr/bankamiz/bizi-taniyin/genel-mudur-yardimcilari-ve-grup-baskanlari",
+  isbank_yk:     "https://www.isbank.com.tr/bankamizi-taniyin/yonetim-kurulu",
+  isbank_yk_en:  "https://www.isbank.com.tr/en/about-us/board-of-directors",
+  yapikredi_yk:  "https://www.yapikrediinvestorrelations.com/tr/yapi-kredi-hakkinda/akordiyon-liste/Yonetim-Kurulu/267/0/0"
 };
 
 // ---------- metin yardımcıları ----------
@@ -161,8 +173,18 @@ export function bankaFark(eski, yeni){
 }
 
 // ---------- e-posta ----------
-// Değişiklik olduğunda depoda bir kayıt (Issue) açılır ve depo sahibi anılır; e-postayı GitHub gönderir.
-// Adres bu dosyada yazmaz: GitHub hesabındaki bildirim adresi kullanılır.
+// Yalnızca yapı değişiklikleri bildirilir. Birimleri aynı kalıp yöneticisi değişenler uygulamada görünür, e-postaya girmez.
+export function yapiDegisikligi(liste, eski, yeni) {
+  const e = _bnkCoz(eski), y = _bnkCoz(yeni), kume = k => k.birim.slice().sort().join(";"), at = new Set();
+  y.filter(k => k.tip === "KISI" && !e.some(x => x.ust === k.ust)).forEach(k => {
+    const x = e.find(z => z.tip === "KISI" && !y.some(q => q.ust === z.ust) && kume(z) && kume(z) === kume(k));
+    if (x) liste.forEach(o => { if ((o.tur === "ust" && (o.ad === k.ust || o.ad === x.ust)) || (o.tur === "tasindi" && o.alt === `${x.ust} → ${k.ust}`)) at.add(o); });
+  });
+  return liste.filter(o => o.tur !== "kisi" && !at.has(o));
+}
+// Değişiklik olduğunda e-posta gider. Adresler ve şifre bu dosyada yazmaz, deponun gizli ayarlarında (Secrets) durur:
+//   POSTA_HESABI (gönderen Gmail), POSTA_SIFRESI (uygulama şifresi), POSTA_KIME, POSTA_BILGI (birden çoksa virgülle)
+// Bu ayarlar yoksa ya da gönderim başarısızsa depoda kayıt (Issue) açılır, e-postayı GitHub gönderir.
 const OKUNAMAYAN_GUN = 3;                                 // bir site bu kadar gün okunamazsa bir kez haber verilir
 const gunFarki = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 const trTarih = t => t.split("-").reverse().join(".");
@@ -185,7 +207,61 @@ export function posta(olay, bankalar, bugun, sahip, deneme) {
   const baslik = deg.length === 1 ? `${deg[0].ad} şeması değişti: ${deg[0].liste.length} değişiklik`
     : deg.length ? `${deg.length} bankanın şeması değişti: ${deg.map(o => o.ad).join(", ")}`
     : ok.length ? `${ok.map(o => o.ad).join(", ")}: site okunamıyor` : "Deneme: banka şeması bildirimleri çalışıyor";
-  return { baslik: `${baslik} (${trTarih(bugun)})`, metin: p.join("\n\n") + "\n" };
+  return { baslik: `${baslik} (${trTarih(bugun)})`, metin: p.join("\n\n") + "\n", html: postaHtml(olay, bankalar, bugun) };
+}
+
+// Outlook'ta da düzgün görünmesi için tablo ve satır içi biçim kullanılır
+const kac = t => String(t).replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+function postaHtml(olay, bankalar, bugun) {
+  const yazi = "font-family:'Segoe UI',Arial,sans-serif;", h = [];
+  const satir = (a, b) => `<tr><td valign="top" style="${yazi}font-size:14px;line-height:20px;color:#1F2937;padding:8px 12px 8px 0;border-bottom:1px solid #E5E7EB;">${a}</td>`
+    + `<td valign="top" style="${yazi}font-size:14px;line-height:20px;color:#4B5563;padding:8px 0;border-bottom:1px solid #E5E7EB;">${b}</td></tr>`;
+  const tablo = s => `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse:collapse;"><col width="50%"><col width="50%">${s}</table>`;
+  const par = t => `<p style="${yazi}font-size:14px;line-height:21px;color:#1F2937;margin:0 0 12px;">${t}</p>`;
+  const bas = t => `<p style="${yazi}font-size:18px;line-height:24px;font-weight:bold;color:#002B6B;margin:24px 0 6px;">${kac(t)}</p>`;
+  const bag = u => `<p style="${yazi}font-size:14px;line-height:20px;margin:12px 0 0;"><a href="${kac(u)}" style="color:#0B5ED7;">Bankanın sayfasını aç</a></p>`;
+  olay.forEach(o => {
+    h.push(bas(o.ad));
+    if (o.liste) {
+      const goster = o.liste.slice(0, 100);
+      [...new Set(goster.map(x => x.ne))].forEach(ne => {
+        h.push(`<p style="${yazi}font-size:14px;line-height:20px;font-weight:bold;color:#1F2937;margin:14px 0 2px;">${kac(ne)}</p>`);
+        h.push(tablo(goster.filter(x => x.ne === ne).map(x => satir(kac(x.ad), kac(x.alt || ""))).join("")));
+      });
+      if (o.liste.length > goster.length) h.push(par(`Ayrıca ${o.liste.length - goster.length} değişiklik daha var.`));
+    } else h.push(par(`Bankanın sitesi ${trTarih(o.son)} tarihinden beri okunamıyor. Kayıtlı şema korunuyor. Sayfanın adresi ya da yapısı değişmiş olabilir.`));
+    h.push(bag(o.url));
+  });
+  if (!olay.length) h.push(bas("Deneme e-postası"), par("Hiçbir bankanın şeması değişmedi. Bu e-posta geldiyse bildirimler çalışıyor."),
+    tablo(Object.entries(SITELER).map(([k, s]) => satir(kac(s.ad), "Son kontrol: " + (bankalar[k]?.sonKontrol ? trTarih(bankalar[k].sonKontrol) : "yok"))).join("")));
+  return `<!DOCTYPE html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width"></head><body style="margin:0;padding:0;background:#FFFFFF;">`
+    + `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="padding:16px;"><table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:640px;">`
+    + `<tr><td style="background:#002B6B;padding:14px 18px;border-bottom:4px solid #F2A900;"><span style="${yazi}font-size:17px;line-height:22px;font-weight:bold;color:#FFFFFF;">Banka organizasyon şemaları</span><br><span style="${yazi}font-size:13px;line-height:18px;color:#D6E0F0;">${trTarih(bugun)} tarihli kontrol</span></td></tr>`
+    + `<tr><td style="padding:0 18px 18px;">${h.join("")}<p style="${yazi}font-size:12px;line-height:18px;color:#6B7280;margin:28px 0 0;">Bu e-posta otomatik gönderildi. Bilgiler bankaların kendi sitelerinden alınır.</p></td></tr></table></td></tr></table></body></html>`;
+}
+
+const b64 = t => Buffer.from(t, "utf8").toString("base64");
+const adresler = t => String(t || "").split(/[,;\s]+/).filter(x => /^[^\s@<>"]+@[^\s@<>"]+$/.test(x));
+const kodlu = t => { const c = [...t], o = []; for (let i = 0; i < c.length; i += 14) o.push(`=?UTF-8?B?${b64(c.slice(i, i + 14).join(""))}?=`); return o.join("\r\n "); };
+export function ileti(kimden, kime, bilgi, baslik, metin, html) {
+  const sinir = "sinir" + Date.now().toString(36), parca = (tur, t) => `--${sinir}\r\nContent-Type: ${tur}; charset=utf-8\r\nContent-Transfer-Encoding: base64\r\n\r\n${b64(t).replace(/.{76}/g, "$&\r\n")}\r\n`;
+  return [`From: ${kodlu("Banka Şemaları Takibi")} <${kimden}>`, `To: ${kime.join(", ")}`, ...(bilgi.length ? [`Cc: ${bilgi.join(", ")}`] : []), `Subject: ${kodlu(baslik)}`,
+    `Date: ${new Date().toUTCString().replace("GMT", "+0000")}`, `Message-ID: <${sinir}.${process.pid}@${kimden.split("@")[1]}>`, "MIME-Version: 1.0", `Content-Type: multipart/alternative; boundary="${sinir}"`, "", ""].join("\r\n")
+    + parca("text/plain", metin) + parca("text/html", html) + `--${sinir}--\r\n`;
+}
+async function gonder(klasor) {
+  const o = process.env, [kimden] = adresler(o.POSTA_HESABI), kime = adresler(o.POSTA_KIME), bilgi = adresler(o.POSTA_BILGI), sifre = String(o.POSTA_SIFRESI || "").replace(/\s+/g, "");
+  const eksik = [["POSTA_HESABI", kimden], ["POSTA_SIFRESI", sifre], ["POSTA_KIME", kime[0]]].filter(x => !x[1]).map(x => x[0]);
+  if (eksik.length) throw new Error("Eksik ya da hatalı ayar: " + eksik.join(", "));
+  if (o.POSTA_BILGI && !bilgi.length) throw new Error("Eksik ya da hatalı ayar: POSTA_BILGI");
+  const oku = f => readFile(`${klasor}/${f}`, "utf8"), dosya = `${klasor}/ileti.eml`;
+  const metin = (await oku("metin.md")).replace(/^@\S+\s*$/m, "").replace(/\[([^\]]+)\]\((https:[^)]+)\)/g, "$1: $2").replace(/^#+ |\*\*/gm, "").replace(/\\([\\`*_[\]<>#~|])/g, "$1").trim() + "\n";
+  await writeFile(dosya, ileti(kimden, kime, bilgi, await oku("baslik.txt"), metin, await oku("posta.html")));
+  // Şifre komut satırında görünmesin diye curl'e girdiden verilir
+  const t = x => `"${x.replace(/[\\"]/g, "\\$&")}"`;
+  const s = spawnSync("curl", ["-sS", "--max-time", "60", "--url", o.POSTA_SUNUCU || "smtps://smtp.gmail.com:465", "--mail-from", kimden, ...[...kime, ...bilgi].flatMap(a => ["--mail-rcpt", a]), "--upload-file", dosya, "-K", "-"], { input: `user = ${t(kimden + ":" + sifre)}\n`, encoding: "utf8" });
+  if (s.status) throw new Error("Gönderilemedi: " + String(s.stderr || s.error?.message).trim().slice(0, 200));
+  console.log(`e-posta gönderildi (kime: ${kime.length}, bilgi: ${bilgi.length})`);
 }
 
 async function indir(url) {
@@ -218,7 +294,7 @@ export async function calistir(dosya, klasor, bugun) {
       console.log(`${kod}: ${sonuc}`);
       delete kayit.uyari;
       if (sonuc === "DEĞİŞTİ") {
-        const liste = bankaFark(onceki, kayit.surum.at(-1).veri);
+        const yeni = kayit.surum.at(-1).veri, liste = yapiDegisikligi(bankaFark(onceki, yeni), onceki, yeni);
         if (liste.length) olay.push({ ad: s.ad, url: s.url, liste });
       }
       basarili++;
@@ -230,19 +306,36 @@ export async function calistir(dosya, klasor, bugun) {
       }
     }
   }
-  delete d.deneme;                                     // eski deneme kayıtları
+  const once = d.deneme || {}; delete d.deneme;
+  if (!klasor && Object.keys(DENEME).length) {
+    d.deneme = {};
+    for (const [kod, url] of Object.entries(DENEME)) {
+      if (once[kod]?.html && once[kod].url === url) { d.deneme[kod] = once[kod]; continue; }      // bir kez okunması yeterli
+      try {
+        const html = govde(await indir(url)).replace(/<(svg|nav|footer)\b[\s\S]*?<\/\1>/gi, " ").replace(/\s+/g, " ");
+        d.deneme[kod] = { tarih: bugun, url, boy: html.length, html: html.slice(0, 250000) };
+        console.log(`${kod} (deneme): okundu, ${html.length} karakter`);
+      } catch (e) {
+        d.deneme[kod] = { tarih: bugun, url, hata: String(e.message || e).slice(0, 200) };
+        console.log(`${kod} (deneme): OKUNAMADI - ${d.deneme[kod].hata}`);
+      }
+    }
+  }
   d.sonCalisma = bugun;
   await writeFile(dosya, JSON.stringify(d, null, 1) + "\n");
   const e = process.env.BILDIRIM && posta(olay, d.bankalar, bugun, process.env.GITHUB_REPOSITORY_OWNER, process.env.DENEME_POSTASI === "true");
   if (e) {
     await writeFile(`${process.env.BILDIRIM}/baslik.txt`, e.baslik);
     await writeFile(`${process.env.BILDIRIM}/metin.md`, e.metin);
+    await writeFile(`${process.env.BILDIRIM}/posta.html`, e.html);
     console.log(`e-posta: ${e.baslik}`);
   }
   return basarili;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+if (process.argv[1] === fileURLToPath(import.meta.url)) if (process.argv.includes("--posta")) {
+  await gonder(process.env.BILDIRIM).catch(e => { console.log("::warning::" + e.message); process.exitCode = 1; });
+} else {
   const k = process.argv.indexOf("--klasor");
   const bugun = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Istanbul" });
   const n = await calistir(new URL("./bankalar.json", import.meta.url), k > 0 ? process.argv[k + 1] : null, bugun);
