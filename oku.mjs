@@ -8,12 +8,12 @@ import { execFile } from "node:child_process";
 import { promisify } from "node:util";
 
 export const SITELER = {
-  ziraat:   { url: "https://www.ziraatbank.com.tr/tr/bankamiz/hakkimizda/organizasyon-yapimiz/genel-mudurluk", oku: ziraat },
-  halkbank: { url: "https://www.halkbank.com.tr/tr/bankamiz/bizi-taniyin/organizasyon-yapisi", oku: halkbank },
-  isbank:   { url: "https://www.isbank.com.tr/bankamizi-taniyin/organizasyon-yapisi", oku: isbank },
+  ziraat:   { ad: "Ziraat Bankası", url: "https://www.ziraatbank.com.tr/tr/bankamiz/hakkimizda/organizasyon-yapimiz/genel-mudurluk", oku: ziraat },
+  halkbank: { ad: "Halkbank", url: "https://www.halkbank.com.tr/tr/bankamiz/bizi-taniyin/organizasyon-yapisi", oku: halkbank },
+  isbank:   { ad: "İş Bankası", url: "https://www.isbank.com.tr/bankamizi-taniyin/organizasyon-yapisi", oku: isbank },
   // Bu iki banka yalnızca genel müdür yardımcılığı düzeyini yayımlıyor (alan + kişi)
-  garanti:  { url: "https://www.garantibbva.com.tr/organizasyon-yapisi/genel-mudurluk-organizasyonumuz", oku: garanti, enaz: 5 },
-  yapikredi:{ url: "https://www.yapikrediinvestorrelations.com/tr/yapi-kredi-hakkinda/akordiyon-liste/ust-yonetim/268/0/0", oku: yapikredi, enaz: 7 }
+  garanti:  { ad: "Garanti BBVA", url: "https://www.garantibbva.com.tr/organizasyon-yapisi/genel-mudurluk-organizasyonumuz", oku: garanti, enaz: 5 },
+  yapikredi:{ ad: "Yapı Kredi", url: "https://www.yapikrediinvestorrelations.com/tr/yapi-kredi-hakkinda/akordiyon-liste/ust-yonetim/268/0/0", oku: yapikredi, enaz: 7 }
 };
 
 // ---------- metin yardımcıları ----------
@@ -117,6 +117,77 @@ export function isle(kayit, html, oku, bugun, enaz) {
   return son ? "DEĞİŞTİ" : "ilk kayıt";
 }
 
+// ---------- değişiklik listesi (uygulamadaki karşılaştırmanın aynısı) ----------
+const _bnkCoz = v => v.trim().split("\n").map(s => { const p = s.split("|"); return { tip: p[0], ust: p[1], birim: p[2] ? p[2].split(";") : [] }; });
+const _bnkAlan = v => _bnkCoz(v).some(k => /^ALAN/.test(k.tip));
+const _bnkTip = { GMY:"Genel Müdür Yardımcılığı", GB:"Grup Başkanlığı", KISI:"Genel Müdür Yardımcısı", ALAN:"Genel Müdür Yardımcılığı", ALANB:"Yönetim Başkanlığı" };
+const _sade = t => String(t || "").toLocaleLowerCase("tr-TR").replace(/ı/g, "i").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+function _bnkBenzer(a, b){
+  const k = s => { const x = _sade(s).replace(/\b(daire|bolum|baskanligi|yoneticiligi)\b/g, "").split(/[^a-z0-9]+/).filter(Boolean); return new Set(x); };
+  const A = k(a), B = k(b); let n = 0; A.forEach(x => { if (B.has(x)) n++; });
+  return n / Math.max(1, A.size + B.size - n);
+}
+export function bankaFark(eski, yeni){
+  if (_bnkAlan(yeni) && _bnkAlan(eski)) {              // görev alanı + kişi: alan ve atama değişiklikleri
+    const e = _bnkCoz(eski), y = _bnkCoz(yeni), o = [], ad = k => k.birim.join(", "), tip = k => _bnkTip[k.tip].toLocaleLowerCase("tr-TR");
+    let cik = e.filter(k => !y.some(x => x.ust === k.ust)); const gel = y.filter(k => !e.some(x => x.ust === k.ust));
+    y.forEach(k => { const x = e.find(z => z.ust === k.ust); if (!x) return;
+      if (ad(x) !== ad(k)) o.push({ tur:"kisi", ne:"Yöneticisi değişti", ad:k.ust, kutu:ad(k), ust:k.ust, alt:`${ad(x) || "(boş)"} → ${ad(k) || "(boş)"}` });
+      if (x.tip !== k.tip) o.push({ tur:"ust", ne:"Statüsü değişti", ad:k.ust, alt:`${_bnkTip[x.tip]} → ${_bnkTip[k.tip]}` }); });
+    gel.forEach(k => { const x = cik.find(z => ad(z) && ad(z) === ad(k)); if (x) cik = cik.filter(z => z !== x);
+      o.push(x ? { tur:"adi", ne:"Görev alanı değişti", ad:k.ust, kutu:ad(k), ust:k.ust, alt:`${ad(k)}: ${x.ust} → ${k.ust}` } : { tur:"yeni", ne:"Yeni " + tip(k), ad:k.ust, kutu:ad(k), ust:k.ust, alt:ad(k) }); });
+    cik.forEach(k => o.push({ tur:"cikti", ne:"Kaldırılan " + tip(k), ad:k.ust, alt:ad(k) }));
+    return o;
+  }
+  const L = v => _bnkCoz(v).flatMap(k => k.birim.map(b => ({ b, u:k.ust, t:k.tip }))), out = [];
+  const E = L(eski), Y = L(yeni), ue = _bnkCoz(eski), uy = _bnkCoz(yeni), kisi = uy.some(k => k.tip === "KISI");
+  const cikU = ue.filter(k => !uy.some(x => x.ust === k.ust)), gelU = uy.filter(k => !ue.some(x => x.ust === k.ust));
+  gelU.forEach(k => out.push({ tur:"ust", ne:kisi ? "Yeni genel müdür yardımcısı" : "Yeni " + (_bnkTip[k.tip] || "üst birim").toLocaleLowerCase("tr-TR"), ad:k.ust }));
+  cikU.forEach(k => out.push({ tur:"ust", ne:kisi ? "Listeden çıkan genel müdür yardımcısı" : "Kaldırılan " + (_bnkTip[k.tip] || "üst birim").toLocaleLowerCase("tr-TR"), ad:k.ust }));
+  uy.forEach(k => { const o = ue.find(x => x.ust === k.ust); if (o && o.tip !== k.tip) out.push({ tur:"ust", ne:"Statüsü değişti", ad:k.ust, alt:`${_bnkTip[o.tip] || o.tip} → ${_bnkTip[k.tip] || k.tip}` }); });
+  // aynı adlı birim birden çok yerde olabilir: önce aynı yerdekiler, sonra taşınanlar eşleşir
+  const e = E.slice(), y = [];
+  Y.forEach(r => { const i = e.findIndex(x => x.b === r.b && x.u === r.u); if (i >= 0) e.splice(i, 1); else y.push(r); });
+  const kalan = [];
+  y.forEach(r => { const i = e.findIndex(x => x.b === r.b); if (i >= 0) { out.push({ tur:"tasindi", ne:kisi ? "Sorumlusu değişti" : "Bağlı olduğu birim değişti", ad:r.b, ust:r.u, alt:`${e[i].u} → ${r.u}` }); e.splice(i, 1); } else kalan.push(r); });
+  kalan.forEach(r => {
+    let iyi = -1, p = .5;
+    e.forEach((x, i) => { const s = _bnkBenzer(x.b, r.b) + (x.u === r.u ? .1 : 0); if (s >= p) { p = s; iyi = i; } });
+    if (iyi >= 0) { out.push({ tur:"adi", ne:"Adı değişmiş görünüyor", ad:r.b, ust:r.u, alt:`Eski adı: ${e[iyi].b}` + (e[iyi].u !== r.u ? ` (${e[iyi].u})` : "") }); e.splice(iyi, 1); }
+    else out.push({ tur:"yeni", ne:"Yeni birim", ad:r.b, ust:r.u, alt:r.u });
+  });
+  e.forEach(x => out.push({ tur:"cikti", ne:"Şemadan çıkan birim", ad:x.b, alt:x.u }));
+  return out;
+}
+
+// ---------- e-posta ----------
+// Değişiklik olduğunda depoda bir kayıt (Issue) açılır ve depo sahibi anılır; e-postayı GitHub gönderir.
+// Adres bu dosyada yazmaz: GitHub hesabındaki bildirim adresi kullanılır.
+const OKUNAMAYAN_GUN = 3;                                 // bir site bu kadar gün okunamazsa bir kez haber verilir
+const gunFarki = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+const trTarih = t => t.split("-").reverse().join(".");
+const duz = t => String(t).replace(/@/g, "(at)").replace(/[\\`*_[\]<>#~|]/g, "\\$&");      // siteden gelen yazı biçim ya da etiket sayılmasın
+export function posta(olay, bankalar, bugun, sahip, deneme) {
+  const deg = olay.filter(o => o.liste), ok = olay.filter(o => !o.liste), p = [];
+  if (!olay.length && !deneme) return null;
+  deg.forEach(o => {
+    p.push(`## ${o.ad}`);
+    const goster = o.liste.slice(0, 100);
+    [...new Set(goster.map(x => x.ne))].forEach(ne =>
+      p.push(`**${ne}**\n` + goster.filter(x => x.ne === ne).map(x => `- ${duz(x.ad)}${x.alt ? ` (${duz(x.alt)})` : ""}`).join("\n")));
+    if (o.liste.length > goster.length) p.push(`Ayrıca ${o.liste.length - goster.length} değişiklik daha var.`);
+    p.push(`[Bankanın sayfasını aç](${o.url})`);
+  });
+  ok.forEach(o => p.push(`## ${o.ad}`, `Bankanın sitesi ${trTarih(o.son)} tarihinden beri okunamıyor. Kayıtlı şema korunuyor. Sayfanın adresi ya da yapısı değişmiş olabilir.`, `[Bankanın sayfasını aç](${o.url})`));
+  if (!olay.length) p.push("Bu bir denemedir, hiçbir bankanın şeması değişmedi. Bu e-posta geldiyse bildirimler çalışıyor.",
+    "**Takip edilen bankalar**\n" + Object.entries(SITELER).map(([k, s]) => `- ${s.ad}: son kontrol ${bankalar[k]?.sonKontrol ? trTarih(bankalar[k].sonKontrol) : "yok"}`).join("\n"));
+  if (sahip) p.push(`@${sahip}`);
+  const baslik = deg.length === 1 ? `${deg[0].ad} şeması değişti: ${deg[0].liste.length} değişiklik`
+    : deg.length ? `${deg.length} bankanın şeması değişti: ${deg.map(o => o.ad).join(", ")}`
+    : ok.length ? `${ok.map(o => o.ad).join(", ")}: site okunamıyor` : "Deneme: banka şeması bildirimleri çalışıyor";
+  return { baslik: `${baslik} (${trTarih(bugun)})`, metin: p.join("\n\n") + "\n" };
+}
+
 async function indir(url) {
   let hata;
   for (let i = 0; i < 3; i++) {
@@ -138,21 +209,36 @@ async function indir(url) {
 
 export async function calistir(dosya, klasor, bugun) {
   const d = JSON.parse(await readFile(dosya, "utf8"));
-  let basarili = 0;
+  let basarili = 0; const olay = [];
   for (const [kod, s] of Object.entries(SITELER)) {
     const kayit = d.bankalar[kod] ??= { surum: [] };
     try {
       const html = klasor ? await readFile(`${klasor}/${kod}.html`, "utf8") : await indir(s.url);
-      console.log(`${kod}: ${isle(kayit, html, s.oku, bugun, s.enaz)}`);
+      const onceki = kayit.surum.at(-1)?.veri, sonuc = isle(kayit, html, s.oku, bugun, s.enaz);
+      console.log(`${kod}: ${sonuc}`);
+      delete kayit.uyari;
+      if (sonuc === "DEĞİŞTİ") {
+        const liste = bankaFark(onceki, kayit.surum.at(-1).veri);
+        if (liste.length) olay.push({ ad: s.ad, url: s.url, liste });
+      }
       basarili++;
     } catch (e) {
       kayit.hata = { tarih: bugun, mesaj: String(e.message || e).slice(0, 200) };   // eski şema aynen korunur
       console.log(`${kod}: OKUNAMADI - ${kayit.hata.mesaj}`);
+      if (kayit.sonKontrol && !kayit.uyari && gunFarki(kayit.sonKontrol, bugun) >= OKUNAMAYAN_GUN) {
+        kayit.uyari = bugun; olay.push({ ad: s.ad, url: s.url, son: kayit.sonKontrol });
+      }
     }
   }
   delete d.deneme;                                     // eski deneme kayıtları
   d.sonCalisma = bugun;
   await writeFile(dosya, JSON.stringify(d, null, 1) + "\n");
+  const e = process.env.BILDIRIM && posta(olay, d.bankalar, bugun, process.env.GITHUB_REPOSITORY_OWNER, process.env.DENEME_POSTASI === "true");
+  if (e) {
+    await writeFile(`${process.env.BILDIRIM}/baslik.txt`, e.baslik);
+    await writeFile(`${process.env.BILDIRIM}/metin.md`, e.metin);
+    console.log(`e-posta: ${e.baslik}`);
+  }
   return basarili;
 }
 
