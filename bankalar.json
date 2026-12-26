@@ -57,17 +57,5 @@
    ],
    "sonKontrol": "2026-12-26"
   }
- },
- "deneme": {
-  "akbank": {
-   "tarih": "2026-12-26",
-   "url": "https://www.akbankinvestorrelations.com/tr/kurumsal-Yonetim/detay/Organizasyon-yapisi/489/918/0",
-   "hata": "fetch failed (UND_ERR_CONNECT_TIMEOUT); curl: curl: (28) Connection timed out after 60000 milliseconds"
-  },
-  "akbank_yonetim": {
-   "tarih": "2026-12-26",
-   "url": "https://www.akbankinvestorrelations.com/tr/kurumsal-yonetim/liste/ust-yonetim/287/874/0",
-   "hata": "fetch failed (UND_ERR_CONNECT_TIMEOUT); curl: curl: (28) Connection timed out after 60000 milliseconds"
-  }
  }
 }
