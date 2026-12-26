@@ -16,13 +16,6 @@ export const SITELER = {
   yapikredi:{ url: "https://www.yapikrediinvestorrelations.com/tr/yapi-kredi-hakkinda/akordiyon-liste/ust-yonetim/268/0/0", oku: yapikredi, enaz: 7 }
 };
 
-// 🧪 Eklenecek bankalar: önce GitHub'dan okunup okunmadıkları denenir. Sayfanın yazısı bankalar.json içindeki
-//    "deneme" bölümüne bir kez kaydedilir; uygulama bu bölümü kullanmaz. Okuyucuları yazılınca bölüm kaldırılacak.
-export const DENEME = {
-  akbank:         "https://www.akbankinvestorrelations.com/tr/kurumsal-Yonetim/detay/Organizasyon-yapisi/489/918/0",
-  akbank_yonetim: "https://www.akbankinvestorrelations.com/tr/kurumsal-yonetim/liste/ust-yonetim/287/874/0"
-};
-
 // ---------- metin yardımcıları ----------
 const VARLIK = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "-", mdash: "-", bull: "•", rsquo: "'", lsquo: "'",
   ccedil: "ç", Ccedil: "Ç", ouml: "ö", Ouml: "Ö", uuml: "ü", Uuml: "Ü", acirc: "â", Acirc: "Â", icirc: "î", ucirc: "û" };
@@ -157,19 +150,7 @@ export async function calistir(dosya, klasor, bugun) {
       console.log(`${kod}: OKUNAMADI - ${kayit.hata.mesaj}`);
     }
   }
-  d.deneme = Object.fromEntries(Object.entries(d.deneme || {}).filter(([k]) => DENEME[k]));
-  if (!klasor) for (const [kod, url] of Object.entries(DENEME)) {
-    if (d.deneme[kod]?.html && d.deneme[kod].url === url) continue;                 // bir kez okunması yeterli
-    try {
-      const html = govde(await indir(url)).replace(/<svg\b[\s\S]*?<\/svg>/gi, m => /<text\b/i.test(m) ? m : " ").replace(/\s+/g, " ");
-      d.deneme[kod] = { tarih: bugun, url, boy: html.length, html: html.slice(0, 250000) };
-      console.log(`${kod} (deneme): okundu, ${html.length} karakter`);
-    } catch (e) {
-      d.deneme[kod] = { tarih: bugun, url, hata: String(e.message || e).slice(0, 200) };
-      console.log(`${kod} (deneme): OKUNAMADI - ${d.deneme[kod].hata}`);
-    }
-  }
-  if (!Object.keys(d.deneme).length) delete d.deneme;
+  delete d.deneme;                                     // eski deneme kayıtları
   d.sonCalisma = bugun;
   await writeFile(dosya, JSON.stringify(d, null, 1) + "\n");
   return basarili;
