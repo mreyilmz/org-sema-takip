@@ -11,6 +11,14 @@ export const SITELER = {
   isbank:   { url: "https://www.isbank.com.tr/bankamizi-taniyin/organizasyon-yapisi", oku: isbank }
 };
 
+// 🧪 Eklenecek bankalar: önce GitHub'dan okunup okunmadıkları denenir. Sayfanın yazısı bankalar.json içindeki
+//    "deneme" bölümüne bir kez kaydedilir; uygulama bu bölümü kullanmaz. Okuyucuları yazılınca bölüm kaldırılacak.
+export const DENEME = {
+  akbank:    "https://www.akbankinvestorrelations.com/tr/kurumsal-yonetim/liste/ust-yonetim/287/874/0",
+  garanti:   "https://www.garantibbva.com.tr/organizasyon-yapisi/genel-mudurluk-organizasyonumuz",
+  yapikredi: "https://www.yapikrediinvestorrelations.com/tr/yapi-kredi-hakkinda/akordiyon-liste/ust-yonetim/268/0/0"
+};
+
 // ---------- metin yardımcıları ----------
 const VARLIK = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "-", mdash: "-", bull: "•", rsquo: "'", lsquo: "'",
   ccedil: "ç", Ccedil: "Ç", ouml: "ö", Ouml: "Ö", uuml: "ü", Uuml: "Ü", acirc: "â", Acirc: "Â", icirc: "î", ucirc: "û" };
@@ -117,6 +125,18 @@ export async function calistir(dosya, klasor, bugun) {
     } catch (e) {
       kayit.hata = { tarih: bugun, mesaj: String(e.message || e).slice(0, 200) };   // eski şema aynen korunur
       console.log(`${kod}: OKUNAMADI - ${kayit.hata.mesaj}`);
+    }
+  }
+  if (!klasor) for (const [kod, url] of Object.entries(DENEME)) {
+    d.deneme ??= {};
+    if (d.deneme[kod]?.html) continue;                 // bir kez okunması yeterli
+    try {
+      const html = govde(await indir(url)).replace(/<svg\b[\s\S]*?<\/svg>/gi, " ").replace(/\s+/g, " ");
+      d.deneme[kod] = { tarih: bugun, url, boy: html.length, html: html.slice(0, 250000) };
+      console.log(`${kod} (deneme): okundu, ${html.length} karakter`);
+    } catch (e) {
+      d.deneme[kod] = { tarih: bugun, url, hata: String(e.message || e).slice(0, 200) };
+      console.log(`${kod} (deneme): OKUNAMADI - ${d.deneme[kod].hata}`);
     }
   }
   d.sonCalisma = bugun;
