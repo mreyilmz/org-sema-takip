@@ -16,18 +16,6 @@ export const SITELER = {
   yapikredi:{ ad: "Yapı Kredi", url: "https://www.yapikrediinvestorrelations.com/tr/yapi-kredi-hakkinda/akordiyon-liste/ust-yonetim/268/0/0", oku: yapikredi, enaz: 7 }
 };
 
-// 🧪 Yönetim kurulu ve üst yönetim sayfaları: önce GitHub'dan okunup okunmadıkları denenir. Sayfanın yazısı
-//    bankalar.json içindeki "deneme" bölümüne bir kez kaydedilir; uygulama bu bölümü kullanmaz.
-export const DENEME = {
-  ziraat_yk:     "https://www.ziraatbank.com.tr/tr/bankamiz/hakkimizda/bankamiz-yonetim-kurulu",
-  ziraat_ust:    "https://www.ziraatbank.com.tr/tr/bankamiz/hakkimizda/ust-yonetim",
-  halkbank_yk:   "https://www.halkbank.com.tr/tr/bankamiz/bizi-taniyin/yonetim-kurulu",
-  halkbank_ust:  "https://www.halkbank.com.tr/tr/bankamiz/bizi-taniyin/genel-mudur-yardimcilari-ve-grup-baskanlari",
-  isbank_yk:     "https://www.isbank.com.tr/bankamizi-taniyin/yonetim-kurulu",
-  isbank_yk_en:  "https://www.isbank.com.tr/en/about-us/board-of-directors",
-  yapikredi_yk:  "https://www.yapikrediinvestorrelations.com/tr/yapi-kredi-hakkinda/akordiyon-liste/Yonetim-Kurulu/267/0/0"
-};
-
 // ---------- metin yardımcıları ----------
 const VARLIK = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " ", ndash: "-", mdash: "-", bull: "•", rsquo: "'", lsquo: "'",
   ccedil: "ç", Ccedil: "Ç", ouml: "ö", Ouml: "Ö", uuml: "ü", Uuml: "Ü", acirc: "â", Acirc: "Â", icirc: "î", ucirc: "û" };
@@ -288,6 +276,7 @@ export async function calistir(dosya, klasor, bugun) {
   let basarili = 0; const olay = [];
   for (const [kod, s] of Object.entries(SITELER)) {
     const kayit = d.bankalar[kod] ??= { surum: [] };
+    delete kayit.yk; delete kayit.ek; kayit.surum.forEach(v => { delete v.not; delete v.notBaslik; delete v.notTarih; });      // vazgeçilen alanlar
     try {
       const html = klasor ? await readFile(`${klasor}/${kod}.html`, "utf8") : await indir(s.url);
       const onceki = kayit.surum.at(-1)?.veri, sonuc = isle(kayit, html, s.oku, bugun, s.enaz);
@@ -306,21 +295,7 @@ export async function calistir(dosya, klasor, bugun) {
       }
     }
   }
-  const once = d.deneme || {}; delete d.deneme;
-  if (!klasor && Object.keys(DENEME).length) {
-    d.deneme = {};
-    for (const [kod, url] of Object.entries(DENEME)) {
-      if (once[kod]?.html && once[kod].url === url) { d.deneme[kod] = once[kod]; continue; }      // bir kez okunması yeterli
-      try {
-        const html = govde(await indir(url)).replace(/<(svg|nav|footer)\b[\s\S]*?<\/\1>/gi, " ").replace(/\s+/g, " ");
-        d.deneme[kod] = { tarih: bugun, url, boy: html.length, html: html.slice(0, 250000) };
-        console.log(`${kod} (deneme): okundu, ${html.length} karakter`);
-      } catch (e) {
-        d.deneme[kod] = { tarih: bugun, url, hata: String(e.message || e).slice(0, 200) };
-        console.log(`${kod} (deneme): OKUNAMADI - ${d.deneme[kod].hata}`);
-      }
-    }
-  }
+  delete d.deneme;                                     // eski deneme kayıtları
   d.sonCalisma = bugun;
   await writeFile(dosya, JSON.stringify(d, null, 1) + "\n");
   const e = process.env.BILDIRIM && posta(olay, d.bankalar, bugun, process.env.GITHUB_REPOSITORY_OWNER, process.env.DENEME_POSTASI === "true");
