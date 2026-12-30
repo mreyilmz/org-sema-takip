@@ -1,8 +1,8 @@
 {
- "sonCalisma": "2026-12-29",
+ "sonCalisma": "2026-12-30",
  "bankalar": {
   "ziraat": {
-   "sonKontrol": "2026-12-29",
+   "sonKontrol": "2026-12-30",
    "surum": [
     {
      "tarih": "2026-12-25",
@@ -11,7 +11,7 @@
    ]
   },
   "halkbank": {
-   "sonKontrol": "2026-12-29",
+   "sonKontrol": "2026-12-30",
    "surum": [
     {
      "tarih": "2026-12-25",
@@ -20,7 +20,7 @@
    ]
   },
   "isbank": {
-   "sonKontrol": "2026-12-29",
+   "sonKontrol": "2026-12-30",
    "surum": [
     {
      "tarih": "2026-12-25",
@@ -39,7 +39,7 @@
      "veri": "ALAN|Küçük ve Orta Boy İşletmeler Bankacılığı|Sibel Kaya\nALAN|Bireysel Bankacılık|Ceren Acer Kezik\nALAN|Mühendislik Hizmetleri ve Veri|İlker Kuruöz\nALAN|Yetenek ve Kültür|Ebru Taşcı Firuzbay\nALAN|Ticari Bankacılık|Cemal Onaran\nALAN|Kurumsal, Yatırım Bankacılığı ve Global Piyasalar|Sinem Edige\nALAN|Kredi Risk Yönetimi|Gökhan Koca\nALAN|Finans ve Hazine|Kemal Atıl Özus"
     }
    ],
-   "sonKontrol": "2026-12-29"
+   "sonKontrol": "2026-12-30"
   },
   "yapikredi": {
    "surum": [
@@ -48,7 +48,15 @@
      "veri": "ALAN|Kurumsal Bankacılık|Mehmet Erkan Akbulut\nALAN|Sınırsız Bankacılık|Yakup Doğan\nALAN|İç Denetim Yönetimi|Abdullah Geçer\nALAN|Finansal Planlama ve Mali İşler Yönetimi|Demir Karaaslan\nALAN|Strateji|E. Kürşad Keteci\nALAN|Krediler|Nursezil Küçük Koçak\nALANB|Bankacılık Operasyonları|Korkut Okay\nALAN|İnsan Kaynakları Organizasyon ve İç Hizmetler|Özden Önaldı\nALAN|Uyum, İç Kontrol ve Risk Yönetimi|Mehmet Erkan Özdemir\nALAN|Teknoloji, Veri ve Süreç Yönetimi|Gökhan Özdinç\nALAN|Ticari ve KOBİ Bankacılık Yönetimi|Tolga Özdemir\nALAN|Perakende Bankacılık|Serkan Ülgen\nALANB|Tahsilat ve Tasfiye|Serdar Yerli\nALAN|Hazine ve Finansal Kurumlar|Saruhan Yücel"
     }
    ],
-   "sonKontrol": "2026-12-29"
+   "sonKontrol": "2026-12-30"
   }
+ },
+ "vakifbank": {
+  "kontrol": "2026-12-30",
+  "adres1": "Finanskent Mahallesi Finans Caddesi No: 40/1",
+  "adres2": "Ümraniye/İSTANBUL",
+  "tel": "(0850) 222 0 724",
+  "faks": "(0216) 724 39 09",
+  "tarih": "2026-12-30"
  }
 }
