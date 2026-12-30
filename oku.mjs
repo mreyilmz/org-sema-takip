@@ -91,6 +91,32 @@ function yapikredi(html) {
   return kol;
 }
 
+// ---------- VakıfBank'ın sitesindeki iletişim bilgileri (iç sirkülerin alt bilgisi için) ----------
+// Adres ve faks sayfanın "Başvuru adresi" bölümünden, 0850'li numara sayfanın altındaki telefon bağlantısından okunur.
+export const ILETISIM = { ad: "VakıfBank iletişim bilgileri", url: "https://www.vakifbank.com.tr/tr/bankamiz/hakkimizda/gizlilik-kosullari-ve-kisisel-verilerin-korunmasi",
+  alan: { adres1: "Adres", adres2: "İlçe ve il", tel: "Telefon", faks: "Faks", mersis: "Mersis numarası" } };
+const telYaz = t => { const s = String(t).replace(/\D/g, "").replace(/^90(?=\d{10}$)/, "0"); if (!/^0\d{10}$/.test(s)) throw new Error("Telefon ya da faks okunamadı"); return `(${s.slice(0, 4)}) ${s.slice(4, 7)} ` + (s.slice(1, 4) === "850" ? `${s[7]} ${s.slice(8)}` : `${s.slice(7, 9)} ${s.slice(9)}`); };
+export function iletisim(html) {
+  const g = govde(html), m = temiz(g), i = m.search(/Başvuru adresi\s*:/i);
+  if (i < 0) throw new Error("Başvuru adresi bölümü sayfada bulunamadı");
+  const b = m.slice(i, i + 700), a = /T\.?A\.?O\.?\s+(.+?\bNo\s*:?\s*[\dA-Z/-]+)\s+(?:\d{5}\s+)?([\p{L} ]+\/\s*[\p{L}]+)/iu.exec(b), f = /Faks\s*:?\s*([+\d() ]{10,22})/i.exec(b), t = /href="tel:\+?(?:90)?0?(850\d{7})"/i.exec(g);
+  if (!a || !f || !t) throw new Error("İletişim bilgileri eksik okundu");
+  const [ilce, il] = a[2].split("/").map(x => x.trim()), y = { adres1: a[1].replace(/,/g, "").replace(/\bNo\s*:?\s*/i, "No: ").trim(), adres2: `${ilce}/${il.toLocaleUpperCase("tr-TR")}`, tel: telYaz("0" + t[1]), faks: telYaz(f[1]) };
+  const n = /Mersis[^\d]{0,40}(\d{16})(?!\d)/i.exec(m); if (n) y.mersis = n[1];      // bu sayfada şimdilik yazmıyor
+  if (y.adres1.length > 110 || !/(Mah|Cad|Sok|Bulvar)/i.test(y.adres1)) throw new Error("Adres okunamadı");
+  return y;
+}
+// Değişen bilgi, ertesi gün de aynı okunursa kabul edilir (sitedeki geçici bir hata belgeye yansımasın)
+export function iletisimIsle(kayit, y, bugun) {
+  kayit.kontrol = bugun; delete kayit.hata;
+  const ayni = (a, b) => Object.keys(ILETISIM.alan).every(k => !b[k] || a[k] === b[k]), deger = Object.fromEntries(Object.keys(ILETISIM.alan).filter(k => y[k]).map(k => [k, y[k]]));
+  if (!kayit.adres1) { Object.assign(kayit, deger, { tarih: bugun }); return []; }
+  if (ayni(kayit, y)) { delete kayit.bekleyen; return []; }
+  if (!kayit.bekleyen || !ayni(kayit.bekleyen, y) || kayit.bekleyen.tarih === bugun) { kayit.bekleyen = { tarih: kayit.bekleyen && ayni(kayit.bekleyen, y) ? kayit.bekleyen.tarih : bugun, ...deger }; return []; }
+  const l = Object.keys(deger).filter(k => kayit[k] !== deger[k]).map(k => ({ tur: "adi", ne: "Sitede değişen bilgi", ad: ILETISIM.alan[k], alt: `${kayit[k] || "(yok)"} → ${deger[k]}` }));
+  delete kayit.bekleyen; Object.assign(kayit, deger, { tarih: bugun }); return l;
+}
+
 // ---------- kayıt ve karşılaştırma ----------
 export const yaz = kol => kol.filter(k => k.birim.length || !/^(GM|YK)$/.test(k.tip)).map(k => `${k.tip}|${k.ust}|${k.birim.join(";")}`).join("\n");
 const say = v => v.split("\n").reduce((t, s) => t + s.split("|")[2].split(";").filter(Boolean).length, 0);
@@ -192,8 +218,8 @@ export function posta(olay, bankalar, bugun, sahip, deneme) {
   if (!olay.length) p.push("Bu bir denemedir, hiçbir bankanın şeması değişmedi. Bu e-posta geldiyse bildirimler çalışıyor.",
     "**Takip edilen bankalar**\n" + Object.entries(SITELER).map(([k, s]) => `- ${s.ad}: son kontrol ${bankalar[k]?.sonKontrol ? trTarih(bankalar[k].sonKontrol) : "yok"}`).join("\n"));
   if (sahip) p.push(`@${sahip}`);
-  const baslik = deg.length === 1 ? `${deg[0].ad} şeması değişti: ${deg[0].liste.length} değişiklik`
-    : deg.length ? `${deg.length} bankanın şeması değişti: ${deg.map(o => o.ad).join(", ")}`
+  const baslik = deg.length === 1 ? (deg[0].konu || `${deg[0].ad} şeması değişti: ${deg[0].liste.length} değişiklik`)
+    : deg.length ? `${deg.length} değişiklik var: ${deg.map(o => o.ad).join(", ")}`
     : ok.length ? `${ok.map(o => o.ad).join(", ")}: site okunamıyor` : "Deneme: banka şeması bildirimleri çalışıyor";
   return { baslik: `${baslik} (${trTarih(bugun)})`, metin: p.join("\n\n") + "\n", html: postaHtml(olay, bankalar, bugun) };
 }
@@ -295,6 +321,13 @@ export async function calistir(dosya, klasor, bugun) {
       }
     }
   }
+  // VakıfBank iletişim bilgileri: okunamazsa son kayıt korunur, banka şemalarının kontrolünü etkilemez
+  const v = d.vakifbank ??= {};
+  try {
+    const l = iletisimIsle(v, iletisim(klasor ? await readFile(`${klasor}/vakifbank.html`, "utf8") : await indir(ILETISIM.url)), bugun);
+    console.log(`vakifbank iletişim: ${l.length ? "DEĞİŞTİ" : v.bekleyen ? "farklı okundu, yarın yeniden bakılacak" : "değişiklik yok"}`);
+    if (l.length) olay.push({ ad: ILETISIM.ad, konu: "VakıfBank'ın sitesindeki iletişim bilgileri değişti", url: ILETISIM.url, liste: l });
+  } catch (e) { v.hata = { tarih: bugun, mesaj: String(e.message || e).slice(0, 200) }; console.log(`vakifbank iletişim: OKUNAMADI - ${v.hata.mesaj}`); }
   delete d.deneme;                                     // eski deneme kayıtları
   d.sonCalisma = bugun;
   await writeFile(dosya, JSON.stringify(d, null, 1) + "\n");
